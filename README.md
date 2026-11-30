@@ -1,63 +1,74 @@
 # Comic Reader
 
-Extension Chrome: bấm icon → khung đọc truyện nhỏ nổi ngay trên trang đang xem (như cửa sổ video thu nhỏ). Dán link chương, kéo/đổi cỡ thoải mái, chặn quảng cáo, tự cuộn theo vị trí chuột.
+A Chrome extension (Manifest V3) that opens a small floating comic reader on top of the page you are on, like a picture-in-picture video. Paste a chapter link, drag and resize the panel, read without ads, and let the comic scroll itself based on where your mouse is.
 
-## Cài
+![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-f7df1e?logo=javascript&logoColor=black)
+![Chrome](https://img.shields.io/badge/Chrome-Manifest_V3-4285f4?logo=googlechrome&logoColor=white)
+![Playwright](https://img.shields.io/badge/tested_with-Playwright-2ead33?logo=playwright&logoColor=white)
 
-1. Chrome → `chrome://extensions` → bật **Developer mode**.
-2. **Load unpacked** → chọn thư mục này (trên Windows: `\\wsl$\<distro>\home\zit\comic`).
-3. Ghim icon extension lên thanh công cụ cho dễ bấm.
+## Features
 
-Sửa code xong: bấm nút reload của extension ở `chrome://extensions`, rồi tải lại trang đang xem.
+- **Floating panel** over any page: drag it by the title bar, resize it from the corner. Position, size and the current chapter are remembered.
+- **Embeds sites that refuse to be embedded**: removes `X-Frame-Options` and `Content-Security-Policy` for the reader's sub-frame, only in the tab where the reader is open.
+- **Frame-busting protection**: the comic iframe is sandboxed without `allow-top-navigation` and `allow-popups`, so the site cannot redirect the tab or open pop-unders.
+- **Ad blocking in layers**: network rules for ad domains, a stub `adsbygoogle.js` so "adblock detected" checks pass, CSS to hide common ad slots, and an element picker to hide anything left.
+- **Mouse-driven auto-scroll**: cursor near the bottom scrolls down, near the top scrolls up, in the middle it stops. The closer to the edge, the faster it scrolls.
+- **Picture-in-Picture window**: on pages where the panel cannot be injected (`chrome://`, new tab, Web Store), the reader opens in its own tab with a button to pop it out into an always-on-top window.
 
-## Dùng
+## How it works
 
-| Việc | Cách |
+| Part | File | Role |
+|---|---|---|
+| Panel | `overlay.js` | Injected on icon click. Builds the panel inside a Shadow DOM so the page's CSS cannot break it, and loads `reader.html` in it. |
+| Reader | `reader.html`, `reader.js` | URL box, toolbar, the sandboxed comic iframe, ad-block and auto-scroll toggles. |
+| Header rules | `background.js` | Adds `declarativeNetRequest` session rules scoped to the reader's tab and removes them when the panel or tab closes. |
+| Ad rules | `rules/ads.json`, `surrogates/` | Blocked ad domains and the stub `adsbygoogle.js`. |
+| Auto-scroll | `content.js`, `lib/scroll.js` | Runs inside the comic iframe, and only when it is embedded by this extension's reader. |
+| Affiliate redirect guard | `hook.js`, `bounce.html` | Some sites push the frame to Shopee/Lazada and open the real chapter in a new tab. The hook catches the real link and the reader goes there instead. |
+
+**Security:** `reader.html` only runs when it is embedded with a one-time token created by `overlay.js`. A third-party page that frames the reader on its own gets no header rules.
+
+## Install
+
+1. Clone this repo.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the repo folder.
+4. Pin the extension icon to the toolbar.
+
+After editing the code, click the extension's reload button in `chrome://extensions`, then reload the page you are reading on.
+
+## Usage
+
+The UI is in Vietnamese; English meanings are given in brackets.
+
+| Action | How |
 |---|---|
-| Mở / đóng khung | Bấm icon extension. Đóng: nút × hoặc bấm icon lần nữa. |
-| Di chuyển | Kéo thanh tiêu đề "Đọc truyện". |
-| Đổi cỡ | Kéo góc dưới phải của khung. Vị trí và cỡ được nhớ. |
-| Tự cuộn | Bấm thanh dọc **Tự cuộn**. Chuột ở dưới → cuộn xuống, ở trên → cuộn lên, ở giữa → dừng. Càng sát mép càng nhanh. Đưa chuột ra ngoài truyện là dừng. |
-| Chặn quảng cáo | Bật sẵn. Bỏ tick **Chặn quảng cáo** nếu site bị lỗi (khung tự tải lại). |
-| Ẩn banner còn sót | **Ẩn phần tử** → bấm vào banner. Danh sách ở *Phần tử đã ẩn* phía dưới, xoá dòng để hiện lại. |
+| Open / close the panel | Click the extension icon, or the × button |
+| Move | Drag the title bar **Đọc truyện** (Read comic) |
+| Resize | Drag the bottom-right corner |
+| Auto-scroll | Turn on the **Tự cuộn** (Auto-scroll) rail, then move the mouse up or down over the comic |
+| Ad blocking | On by default. Untick **Chặn quảng cáo** (Block ads) if a site breaks (the frame reloads). |
+| Hide a leftover banner | **Ẩn phần tử** (Hide element), then click the banner. Hidden elements are listed below and can be restored. |
 
-Chương đang đọc được nhớ: mở lại khung là về đúng chương đó.
+## Testing
 
-Trang không cho chèn khung (`chrome://`, tab mới, Chrome Web Store) → bấm icon sẽ mở khung đọc trong tab riêng. Ở tab riêng có thêm nút **Cửa sổ nổi**: cửa sổ luôn nằm trên mọi ứng dụng khác.
-
-## Cơ chế
-
-- **Khung nổi**: `overlay.js` được chèn vào trang khi bấm icon, tạo một khung nằm trong Shadow DOM (CSS của trang không làm vỡ được), bên trong là `reader.html`.
-- **Nhúng trang truyện**: session rule gỡ `X-Frame-Options` + `CSP` cho sub-frame của **đúng tab đó**. Đóng khung hoặc đóng tab thì rule bị xoá.
-- **Chống nhảy khỏi khung**: iframe truyện có `sandbox` không kèm `allow-top-navigation` và `allow-popups`. Site không đẩy được trang đi, quảng cáo không bật được tab popup.
-- **Chặn quảng cáo**, 3 lớp:
-  1. Session rule chặn request tới domain quảng cáo (`rules/ads.json`).
-  2. `adsbygoogle.js` bị thay bằng bản giả (`surrogates/`), nên site kiểm tra "có bật adblock không" sẽ không phát hiện.
-  3. CSS ẩn các ô quảng cáo phổ biến, cộng với phần tử bạn tự chọn ẩn.
-  4. Chiêu "bấm Sau → khung truyện nhảy sang Shopee, chương thật mở tab mới": khung bị đưa sang Shopee/Lazada/link affiliate thì bị chặn lại, và reader chuyển thẳng tới link chương mà site định mở trong tab mới (`hook.js` bắt link đó, `bounce.html` báo cho reader).
-- **Tự cuộn**: `content.js` chạy bên trong iframe truyện. Chỉ hoạt động khi được reader của extension nhúng; ở mọi trang khác nó thoát ngay.
-- **Bảo vệ**: `reader.html` chỉ chạy khi được nhúng bằng token dùng một lần do `overlay.js` tạo. Trang lạ tự nhúng reader không lợi dụng được việc gỡ header.
-
-## Test
-
-```
+```bash
 npm install
-npm test                       # logic tốc độ cuộn
-npm run e2e                    # Chromium thật + extension, site giả cố tình khó
-npm run e2e -- --headed        # thêm test cửa sổ nổi PiP (cần màn hình, WSLg được)
-npm run e2e -- --real <link>   # thêm smoke test trên site truyện thật
+npm test                         # unit tests: scroll speed logic
+npm run e2e                      # real Chromium + the extension against a deliberately hostile fake site
+npm run e2e -- --headed          # adds the Picture-in-Picture tests (needs a display)
+npm run e2e -- --real <url>      # adds a smoke test on a real comic site
 ```
 
-Ảnh chụp từng bước nằm ở `test/shots/`.
+The end-to-end suite checks, among others: a page with `X-Frame-Options: DENY` renders in the frame, frame-busting cannot hijack the tab, pop-unders are blocked, ad requests are blocked and `adsbygoogle.js` is swapped, rules never leak to other tabs, drag/resize/reopen keep their state, and the PiP window can move to the next chapter.
 
-Đã kiểm chứng tự động: nhúng được trang có `X-Frame-Options: DENY`; site không thoát khung được; popup bị chặn; tự cuộn đủ 4 chiều (xuống, lên, đứng ở giữa, dừng khi rời chuột); ẩn phần tử chỉ ẩn đúng cái được bấm; chặn request + thay `adsbygoogle.js`; rule không lan sang tab khác; kéo/đổi cỡ/đóng/mở lại khung nổi; cửa sổ PiP + chuyển chương bên trong; site zettruyen3 đọc và tự cuộn được.
+![End-to-end test run](test/ket-qua-2-e2e.png)
 
-## Giới hạn đã biết
+## Known limitations
 
-- Khung nổi sống trong trang hiện tại: chuyển trang khác ở tab đó là khung đóng (mở lại sẽ về đúng chương).
-- Khi khung nổi đang mở, chặn quảng cáo áp dụng cho cả tab đó, kể cả trang nằm bên dưới.
-- Link mở tab mới (`target=_blank`) trong khung bị chặn (do sandbox chặn popup).
-- Site tự ẩn nội dung khi phát hiện bị nhúng (`if (top !== self)`) thì không gỡ được.
-- Danh sách domain quảng cáo còn nhỏ. Thêm domain vào `requestDomains` trong `rules/ads.json`.
-- Site cần đăng nhập: chưa kiểm chứng cookie có được gửi trong khung không.
-- Chưa có icon riêng.
+- The panel lives in the current page: navigating that tab closes it (reopening resumes the same chapter).
+- While the panel is open, ad blocking applies to the whole tab, including the page underneath.
+- Links with `target=_blank` inside the frame are blocked by the sandbox.
+- Sites that hide their content when framed (`if (top !== self)`) cannot be fixed.
+- The ad domain list is small. Add domains to `requestDomains` in `rules/ads.json`.
+- Sites that need a login: cookies inside the frame are not verified yet.
